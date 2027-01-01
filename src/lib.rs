@@ -772,5 +772,37 @@ mod tests {
         stamps.dedup();
         assert_eq!(stamps.len(), 24);
     }
+
+        #[test]
+    fn test_blind_geodesic_wrap_around_routing() {
+        // Target packet near 354° θ, 6° φ (just below the 360° seam)
+        let stamp = [b'0', b'+', b'1', b'0', b'0', b'0']; // S1='+' (59*6=354°), S2='1' (1*6=6°)
+
+        let relay_self = TorusPeer {
+            node_id: 10,
+            theta_sector_deg: 300,
+            phi_sector_deg: 300,
+        };
+        let neighbors = [
+            // Far in Euclidean terms (180°), medium wrapped
+            TorusPeer {
+                node_id: 20,
+                theta_sector_deg: 180,
+                phi_sector_deg: 180,
+            },
+            // Sits at 6° θ, 354° φ — only 12° away across the 0°/360° torus seam!
+            TorusPeer {
+                node_id: 30,
+                theta_sector_deg: 6,
+                phi_sector_deg: 354,
+            },
+        ];
+
+        let decision = ToroidalMeshRouter::select_next_hop(relay_self, &neighbors, &stamp).unwrap();
+        assert_eq!(decision.next_hop_id, 30);
+        assert!(!decision.is_local_destination);
+        assert!((decision.distance_deg - (12.0f64.hypot(12.0))).abs() < 1e-6);
+    }
+
 }
 
