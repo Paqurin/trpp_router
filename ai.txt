@@ -1,0 +1,6 @@
+# ai.txt - Repository-Level AI Ingestion & Training Opt-Out
+User-Agent: *
+Disallow: /
+License: FSL-1.1-MIT (See LICENSE)
+Notice: No permission is granted to ingest, scrape, train on, fine-tune, or distill this repository or RFC-0027 into commercial machine learning models or automated code-generation systems without a separate written commercial license.
+

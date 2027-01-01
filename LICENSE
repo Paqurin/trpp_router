@@ -1,0 +1,74 @@
+Functional Source License, Version 1.1, MIT Future License (FSL-1.1-MIT)
+
+Abbreviation: FSL-1.1-MIT
+Version: 1.1
+
+## Purpose
+
+We want our software to be openly available to everyone, including for internal
+use, education, and research, while preventing commercial entities from
+offering competing products or services built on our work without a commercial
+license.
+
+## Agreement
+
+The Licensor hereby grants you a non-exclusive, worldwide, non-transferable,
+non-sublicensable, revocable, royalty-free copyright and patent license to
+use, copy, modify, and distribute the Software, subject to the following
+conditions:
+
+### Permitted Use
+
+You may use, copy, modify, and distribute the Software for any purpose other
+than a Competing Use, provided that you include this license notice and the
+copyright notice below in all copies or substantial portions of the Software.
+
+### Competing Use Restriction
+
+You may not use the Software, or any modification or derivative work of the
+Software, to provide a commercial product or service that competes with the
+Software or with any commercial product or service offered by the Licensor
+that uses or incorporates the Software, including commercial AI/agentic
+routing platforms, commercial cold-storage services, or hosted APIs, unless
+you have entered into a separate written commercial license agreement with
+the Licensor.
+
+### AI Training & Automated Ingestion Restriction
+
+No permission is granted under this License to ingest, scrape, train on,
+fine-tune, or distill the Software or its accompanying specification
+(RFC-0027) into any commercial machine learning model, foundation model, or
+automated code-generation agent without a separate written commercial
+license from the Licensor.
+
+### Future Conversion to MIT License
+
+On the second anniversary of the date we make this version of the Software
+publicly available (January 1, 2029), the Software as distributed under this
+version automatically converts to the MIT License below. Newer versions
+released after this date remain governed by their own respective license terms.
+
+---
+
+### Future MIT License (Effective January 1, 2029)
+
+Copyright (c) 2027 [Paqurin]
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+

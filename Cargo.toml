@@ -1,0 +1,17 @@
+[package]
+name = "trpp_router"
+version = "0.3.0"
+edition = "2021"
+license-file = "LICENSE"
+description = "Topologically Routed Pointer Protocol (RFC-0027): Toroidal phoneme routing, 126-key D4 sub-lattice keyring, and 6-byte sexagesimal cold-storage stamps."
+keywords = ["cryptography", "torus", "compression", "cold-storage", "routing"]
+categories = ["cryptography", "encoding", "algorithms"]
+
+
+[dependencies]
+rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
