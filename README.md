@@ -8,7 +8,8 @@ Zero-dependency Rust implementation of **RFC-0027**, a post-literate semantic po
 - **6-Byte Sexagesimal Physical Stamps (`STAMP60`):** Fixed-width Base-60 serializer engineered for air-gapped cold storage, physical engraving, and low-bandwidth agent channels.
 
 ## Quickstart
-```bash
+```
+bash
 # Run unit test suite (including 256-bit seed isolation & 24-scroll collision check)
 cargo test --release
 
