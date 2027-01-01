@@ -74,7 +74,7 @@ fn main() {
         None => (ZERO_SEED, 0),
     };
 
-    let router = KeyedTRPPRouter::new(key_id).unwrap();
+    let router = KeyedTRPPRouter::new(key_id, seed).unwrap();
 
     match mode {
         "encode" => {
