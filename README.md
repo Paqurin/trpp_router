@@ -15,7 +15,7 @@ cargo test --release
 
 # Mint an air-gapped 256-bit master seed from CSPRNG + Sound Card + Mouse jitter
 cargo run --release --bin trpp_keygen
-
+```
 
 ## Licensing & Commercial Use
 This repository (`trpp_router` and `RFC-0027`) is licensed under the **Functional Source License, Version 1.1 (FSL-1.1-MIT)** with an explicit restriction against unauthorized commercial AI training/ingestion.
