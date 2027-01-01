@@ -624,6 +624,97 @@ impl KeyedTRPPRouter {
     }
 }
 
+// ============================================================================
+// RFC-0028 MILESTONE 1: BLIND GEODESIC TOROIDAL FORWARDING (T² MESH ROUTING)
+// ============================================================================
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct TorusPeer {
+    pub node_id: u16,
+    pub theta_sector_deg: u16, // 0..354 in 6° sexagesimal steps
+    pub phi_sector_deg: u16,   // 0..354 in 6° sexagesimal steps
+}
+
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct HopDecision {
+    pub next_hop_id: u16,
+    pub distance_deg: f64,
+    pub local_distance_deg: f64,
+    pub is_local_destination: bool,
+}
+
+/// Zero-seed relay router operating strictly on public S1/S2 angular sectors of STAMP60.
+pub struct ToroidalMeshRouter;
+
+impl ToroidalMeshRouter {
+    /// Extracts quantized public target sectors (θ°, φ°) from a raw 6-byte STAMP60
+    /// without needing the 256-bit master_seed or key_id.
+    #[inline]
+    pub fn peek_target_sectors(stamp: &[u8; 6]) -> Result<(u16, u16), &'static str> {
+        let s1 = SEXAGESIMAL_ALPHABET
+            .iter()
+            .position(|&c| c == stamp[1])
+            .ok_or("Invalid S1 theta glyph in STAMP60")? as u16;
+        let s2 = SEXAGESIMAL_ALPHABET
+            .iter()
+            .position(|&c| c == stamp[2])
+            .ok_or("Invalid S2 phi glyph in STAMP60")? as u16;
+        Ok((s1 * 6, s2 * 6))
+    }
+
+    /// Computes wrapped shortest geodesic distance d_T2 on S¹ × S¹ (handling 0°/360° wrap).
+    #[inline]
+    pub fn geodesic_distance_t2(theta_a: u16, phi_a: u16, theta_b: u16, phi_b: u16) -> f64 {
+        let raw_dt = (theta_a as i32 - theta_b as i32).unsigned_abs() % 360;
+        let dt = raw_dt.min(360 - raw_dt) as f64;
+
+        let raw_dp = (phi_a as i32 - phi_b as i32).unsigned_abs() % 360;
+        let dp = raw_dp.min(360 - raw_dp) as f64;
+
+        (dt * dt + dp * dp).sqrt()
+    }
+
+    /// Greedy geodesic next-hop selector. Returns `is_local_destination = true` if `self_node`
+    /// is already closer to the target sector than every available neighbor.
+    pub fn select_next_hop(
+        self_node: TorusPeer,
+        neighbors: &[TorusPeer],
+        stamp: &[u8; 6],
+    ) -> Result<HopDecision, &'static str> {
+        let (target_theta, target_phi) = Self::peek_target_sectors(stamp)?;
+        let local_dist = Self::geodesic_distance_t2(
+            self_node.theta_sector_deg,
+            self_node.phi_sector_deg,
+            target_theta,
+            target_phi,
+        );
+
+        let mut best_id = self_node.node_id;
+        let mut best_dist = local_dist;
+
+        for peer in neighbors {
+            let d = Self::geodesic_distance_t2(
+                peer.theta_sector_deg,
+                peer.phi_sector_deg,
+                target_theta,
+                target_phi,
+            );
+            if d + 1e-9 < best_dist {
+                best_dist = d;
+                best_id = peer.node_id;
+            }
+        }
+
+        Ok(HopDecision {
+            next_hop_id: best_id,
+            distance_deg: best_dist,
+            local_distance_deg: local_dist,
+            is_local_destination: best_id == self_node.node_id,
+        })
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
