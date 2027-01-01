@@ -714,6 +714,215 @@ impl ToroidalMeshRouter {
     }
 }
 
+// ============================================================================
+// RFC-0028 MILESTONE 2: HOLOGRAPHIC K-OF-N SHARDING OVER GF(61)
+// ============================================================================
+
+const GF61_PRIME: u32 = 61;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct TabletShard {
+    pub x_index: u8,         // Non-zero evaluation point in GF(61): 1..=60
+    pub payload_gf61: [u8; 6], // 6 field elements in 0..=60
+}
+
+impl TabletShard {
+    /// Serializes a shard into a compact 7-byte wire/physical frame:
+    /// [x_glyph (Base-60), y0..y5 (Base-61 hex-pair or Base-60 + overflow mask)]
+    /// Here encoded cleanly as 14 unambiguous hex characters for lossless GF(61) engraving.
+    pub fn to_hex(&self) -> String {
+        let mut out = String::with_capacity(14);
+        out.push_str(&format!("{:02x}", self.x_index));
+        for &b in &self.payload_gf61 {
+            out.push_str(&format!("{:02x}", b));
+        }
+        out
+    }
+
+    pub fn from_hex(hex: &str) -> Result<Self, &'static str> {
+        let clean = hex.trim();
+        if clean.len() != 14 {
+            return Err("Shard hex must be exactly 14 characters");
+        }
+        let x_index = u8::from_str_radix(&clean[0..2], 16).map_err(|_| "Invalid hex in x_index")?;
+        if x_index == 0 || x_index >= 61 {
+            return Err("Shard x_index must be in range 1..=60");
+        }
+        let mut payload_gf61 = [0u8; 6];
+        for i in 0..6 {
+            let val = u8::from_str_radix(&clean[(i + 1) * 2..(i + 2) * 2], 16)
+            .map_err(|_| "Invalid hex in shard payload")?;
+            if val >= 61 {
+                return Err("Shard element out of GF(61) range");
+            }
+            payload_gf61[i] = val;
+        }
+        Ok(Self {
+            x_index,
+            payload_gf61,
+        })
+    }
+}
+
+pub struct HolographicShardEngine;
+
+impl HolographicShardEngine {
+    #[inline(always)]
+    fn gf_add(a: u32, b: u32) -> u32 {
+        (a + b) % GF61_PRIME
+    }
+
+    #[inline(always)]
+    fn gf_sub(a: u32, b: u32) -> u32 {
+        (a + GF61_PRIME - (b % GF61_PRIME)) % GF61_PRIME
+    }
+
+    #[inline(always)]
+    fn gf_mul(a: u32, b: u32) -> u32 {
+        (a * b) % GF61_PRIME
+    }
+
+    /// Multiplicative inverse in GF(61) via Fermat's Little Theorem: a^(61 - 2) mod 61
+    #[inline]
+    fn gf_inv(a: u32) -> Result<u32, &'static str> {
+        let base = a % GF61_PRIME;
+        if base == 0 {
+            return Err("Division by zero in GF(61)");
+        }
+        let mut res = 1u32;
+        let mut b = base;
+        let mut exp = GF61_PRIME - 2; // 59
+        while exp > 0 {
+            if exp & 1 == 1 {
+                res = (res * b) % GF61_PRIME;
+            }
+            b = (b * b) % GF61_PRIME;
+            exp >>= 1;
+        }
+        Ok(res)
+    }
+
+    /// Deterministic PRNG stream seeded by `master_seed` + `epoch_nonce` for polynomial coefficients
+    fn derive_coeff(master_seed: &[u8; 32], epoch_nonce: u64, byte_idx: usize, deg: usize) -> u32 {
+        let mut acc = 0x9e3779b97f4a7c15u64 ^ epoch_nonce;
+        for chunk in master_seed.chunks_exact(8) {
+            let w = u64::from_le_bytes(chunk.try_into().unwrap());
+            acc ^= w.rotate_left(((byte_idx * 7 + deg * 13) & 63) as u32);
+            acc = acc.wrapping_mul(0xbf58476d1ce4e5b9);
+        }
+        acc ^= (byte_idx as u64).wrapping_mul(0x94d049bb133111eb);
+        acc ^= (deg as u64).wrapping_mul(0x2545f4914f6cdd1d);
+        acc ^= acc >> 30;
+        // Ensure non-zero leading coefficient for strict degree-(K-1) security
+        ((acc % 60) as u32) + 1
+    }
+
+    /// Splits a 6-byte `STAMP60` into `n` shards requiring `k` shards to reconstruct.
+    pub fn split_stamp(
+        stamp: &[u8; 6],
+        k: usize,
+        n: usize,
+        master_seed: &[u8; 32],
+        epoch_nonce: u64,
+    ) -> Result<Vec<TabletShard>, &'static str> {
+        if k == 0 || k > n || n > 60 {
+            return Err("Invalid threshold parameters: require 1 <= k <= n <= 60");
+        }
+
+        // Convert 6 Base-60 glyphs into 6 field elements in GF(61) (0..59)
+        let mut secret = [0u32; 6];
+        for i in 0..6 {
+            secret[i] = SEXAGESIMAL_ALPHABET
+            .iter()
+            .position(|&c| c == stamp[i])
+            .ok_or("Invalid Base-60 glyph in STAMP60")? as u32;
+        }
+
+        // Build 6 random polynomials f_i(x) = secret[i] + a_1*x + ... + a_{k-1}*x^{k-1} mod 61
+        let mut coeffs = vec![vec![0u32; k]; 6];
+        for byte_i in 0..6 {
+            coeffs[byte_i][0] = secret[byte_i];
+            for deg in 1..k {
+                coeffs[byte_i][deg] = Self::derive_coeff(master_seed, epoch_nonce, byte_i, deg);
+            }
+        }
+
+        let mut shards = Vec::with_capacity(n);
+        for shard_idx in 1..=n {
+            let x = shard_idx as u32;
+            let mut payload_gf61 = [0u8; 6];
+
+            for byte_i in 0..6 {
+                // Evaluate polynomial via Horner's method in GF(61)
+                let mut y = 0u32;
+                for deg in (0..k).rev() {
+                    y = Self::gf_add(Self::gf_mul(y, x), coeffs[byte_i][deg]);
+                }
+                payload_gf61[byte_i] = y as u8;
+            }
+
+            shards.push(TabletShard {
+                x_index: shard_idx as u8,
+                payload_gf61,
+            });
+        }
+
+        Ok(shards)
+    }
+
+    /// Reconstructs the original 6-byte `STAMP60` from any `k` valid shards via Lagrange
+    /// interpolation at x = 0 over GF(61).
+    pub fn recover_stamp(shards: &[TabletShard]) -> Result<[u8; 6], &'static str> {
+        if shards.is_empty() || shards.len() > 60 {
+            return Err("Must provide between 1 and 60 shards");
+        }
+
+        // Verify distinct x_index coordinates
+        for i in 0..shards.len() {
+            if shards[i].x_index == 0 || shards[i].x_index >= 61 {
+                return Err("Invalid shard x_index");
+            }
+            for j in (i + 1)..shards.len() {
+                if shards[i].x_index == shards[j].x_index {
+                    return Err("Duplicate shard x_index detected");
+                }
+            }
+        }
+
+        let mut recovered = [0u8; 6];
+        for byte_i in 0..6 {
+            let mut secret_val = 0u32;
+
+            for i in 0..shards.len() {
+                let xi = shards[i].x_index as u32;
+                let yi = shards[i].payload_gf61[byte_i] as u32;
+
+                let mut num = 1u32;
+                let mut den = 1u32;
+
+                for j in 0..shards.len() {
+                    if i == j {
+                        continue;
+                    }
+                    let xj = shards[j].x_index as u32;
+                    // At x = 0: numerator *= (0 - xj), denominator *= (xi - xj)
+                    num = Self::gf_mul(num, Self::gf_sub(0, xj));
+                    den = Self::gf_mul(den, Self::gf_sub(xi, xj));
+                }
+
+                let lagrange_basis = Self::gf_mul(num, Self::gf_inv(den)?);
+                secret_val = Self::gf_add(secret_val, Self::gf_mul(yi, lagrange_basis));
+            }
+
+            if secret_val >= 60 {
+                return Err("Recovered element fell outside Base-60 alphabet (corrupt/insufficient shards)");
+            }
+            recovered[byte_i] = SEXAGESIMAL_ALPHABET[secret_val as usize];
+        }
+
+        Ok(recovered)
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -803,6 +1012,32 @@ mod tests {
         assert!(!decision.is_local_destination);
         assert!((decision.distance_deg - (12.0f64.hypot(12.0))).abs() < 1e-6);
     }
+
+    #[test]
+    fn test_holographic_broken_tablet_recovery() {
+        let seed = [0x5Au8; 32];
+        let router = KeyedTRPPRouter::new(42, seed).unwrap();
+        let pkt = router.encode((0, 1), "Gobekli Tepe");
+
+        // Split into N=5 shards requiring any K=3 to reconstruct
+        let shards = HolographicShardEngine::split_stamp(&pkt.stamp_60, 3, 5, &seed, 1001).unwrap();
+        assert_eq!(shards.len(), 5);
+
+        // Simulate 2 destroyed tablets (#1 and #3 lost); recover out-of-order from shards #4, #0, #2
+        let surviving = [shards[4], shards[0], shards[2]];
+        let recovered = HolographicShardEngine::recover_stamp(&surviving).unwrap();
+        assert_eq!(recovered, pkt.stamp_60);
+
+        // Verify round-trip hex serialization of shards
+        let hex_s4 = shards[4].to_hex();
+        let parsed_s4 = TabletShard::from_hex(&hex_s4).unwrap();
+        assert_eq!(parsed_s4, shards[4]);
+
+        // Verify reconstructed stamp passes cold verification under the master seed
+        let verified = router.verify_stamp(&recovered).unwrap();
+        assert_eq!(verified.senary_op, (0, 1));
+    }
+
 
 }
 
