@@ -23,8 +23,8 @@ This repository (`trpp_router` and `RFC-0027`) is licensed under the **Functiona
 - **Individuals, Researchers & Internal Non-Competing Use:** Free to read, audit, build, and run locally.
 - **Commercial Products, Hosted APIs, Enterprise Deployments & AI Platforms:** Requires a separate commercial license. Open a GitHub Issue titled `Commercial Licensing Inquiry` or message the repository owner Paqurin via GitHub for commercial licensing terms.
 
-- **Future Conversion:** This specific v0.3.0 snapshot converts to the permissive MIT License on **January 1, 2029**.## Protocol Specifications
+- **Future Conversion:** This specific v0.4.0 snapshot converts to the permissive MIT License on **January 1, 2029**.## Protocol Specifications
 - 
 - **[RFC-0027](RFC-0027.md) (`v0.3.0` — Implemented):** Core toroidal phoneme router, 256-bit seed + 126-key C(9, 4) keyring, and `STAMP60` cold-storage serializer.
-- **[RFC-0028](RFC-0028.md) (`v0.4.0-draft` — Proposed):** Multi-hop blind geodesic forwarding on T², K-of-N holographic shard reconstruction, and `ATTEST60` negative handshakes.
+- **[RFC-0028](RFC-0028.md) (`v0.4.0 — Implemented):** Multi-hop blind geodesic forwarding on T², K-of-N holographic shard reconstruction, and `ATTEST60` negative handshakes.
 
